@@ -5,7 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 const state = {
-  password: null,
+  password: ExtVault.LOCAL_KEY_MATERIAL,
   data: null,
   editingAccountId: null,
   editingDiaryId: null
@@ -51,21 +51,15 @@ function showLock(mode) {
   lockMode = mode;
   $('#view-main').classList.add('hidden');
   $('#view-lock').classList.remove('hidden');
-  if (mode === 'setup') {
-    $('#lock-sub').textContent = '首次使用，先设置一个主密码（务必记住，无法找回）';
-    $('#lock-password2').classList.remove('hidden');
-    $('#lock-submit').textContent = '设置主密码并进入';
-  } else {
-    $('#lock-sub').textContent = '输入主密码解锁';
-    $('#lock-password2').classList.add('hidden');
-    $('#lock-submit').textContent = '解锁';
-  }
+  // 仅旧版主密码库迁移时出现一次，迁移后永不再弹
+  $('#lock-sub').textContent = '旧版数据迁移：输一次旧主密码，之后打开直接用，不用再输';
+  $('#lock-password2').classList.add('hidden');
+  $('#lock-submit').textContent = '迁移并进入';
 }
 
 function showMain() {
   $('#view-lock').classList.add('hidden');
   $('#view-main').classList.remove('hidden');
-  $('#autolock-select').value = String(state.data.settings.autoLockMinutes ?? 5);
   renderAccounts();
   renderDiary();
   resetAccountForm();
@@ -78,33 +72,19 @@ $('#lock-form').addEventListener('submit', async (e) => {
   const errEl = $('#lock-error');
   errEl.textContent = '';
   try {
-    if (lockMode === 'setup') {
-      if (pw.length < 4) throw new Error('主密码至少 4 位');
-      if (pw !== $('#lock-password2').value) throw new Error('两次输入的密码不一致');
-      state.password = pw;
-      state.data = DEFAULT_DATA();
-      await persist();
-    } else {
-      const envelope = await ExtVault.loadStoredEnvelope();
-      if (!envelope) { showLock('setup'); return; }
-      state.data = await ExtVault.decryptEnvelope(envelope, pw);
-      state.password = pw;
-      await ExtVault.saveSession(pw, state.data);
-    }
+    const envelope = await ExtVault.loadStoredEnvelope();
+    if (!envelope) { state.data = DEFAULT_DATA(); await persist(); showMain(); return; }
+    state.data = await ExtVault.decryptEnvelope(envelope, pw);
+    state.password = ExtVault.LOCAL_KEY_MATERIAL;
+    await persist(); // 迁移：改用内部材料加密，之后无密码
     $('#lock-password').value = '';
     $('#lock-password2').value = '';
     showMain();
   } catch (err) {
-    errEl.textContent = lockMode === 'unlock' ? '密码不正确' : err.message;
+    errEl.textContent = '旧主密码不正确';
   }
 });
 
-$('#btn-lock').addEventListener('click', async () => {
-  await ExtVault.clearSession();
-  state.password = null;
-  state.data = null;
-  showLock('unlock');
-});
 
 /* ---------- 账号 ---------- */
 
@@ -153,7 +133,7 @@ async function scanImageFile(file) {
   const parsed = OtpCore.parseOtpauth(String(text).trim());
   if (!parsed) { toast('二维码不是有效的 OTP 账号'); return; }
   applyParsed(parsed);
-  toast('扫码成功，已填入，检查后点保存');
+  toast('扫码成功，填个名称后点保存');
 }
 $('#btn-qr-file').addEventListener('click', () => $('#qr-file-input').click());
 $('#qr-file-input').addEventListener('change', (e) => {
@@ -210,8 +190,9 @@ $('#btn-account-reset').addEventListener('click', resetAccountForm);
 /* 把解析出的 otpauth 字段填进账号表单（链接粘贴 / 扫码共用） */
 function applyParsed(parsed) {
   $('#account-error').textContent = '';
-  $('#f-name').value = parsed.account || '';
-  $('#f-issuer').value = parsed.issuer || '';
+  // 不用二维码/链接里的 issuer/account 命名，名称留给用户自己填
+  $('#f-name').value = '';
+  $('#f-issuer').value = '';
   $('#f-secret').value = parsed.secret;
   $('#f-type').value = parsed.type;
   $('#f-algorithm').value = parsed.algorithm;
@@ -219,6 +200,7 @@ function applyParsed(parsed) {
   $('#f-period').value = parsed.period;
   if (parsed.counter !== undefined) $('#f-counter').value = parsed.counter;
   setTypeVisibility();
+  $('#f-name').focus();
 }
 
 let parseTimer = null;
@@ -353,10 +335,8 @@ async function deleteDiary(id) {
 $('#btn-export').addEventListener('click', async () => {
   const msg = $('#backup-msg');
   msg.textContent = ''; msg.classList.remove('ok');
-  const pw = $('#export-password').value;
+  const pw = $('#export-password').value || ExtVault.LOCAL_KEY_MATERIAL;
   try {
-    const stored = await ExtVault.loadStoredEnvelope();
-    await ExtVault.decryptEnvelope(stored, pw); // 校验密码
     const envelope = await ExtVault.encryptEnvelope(state.data, pw);
     const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -368,7 +348,7 @@ $('#btn-export').addEventListener('click', async () => {
     $('#export-password').value = '';
     msg.classList.add('ok');
     msg.textContent = '备份已下载';
-  } catch (e) { msg.textContent = '主密码不正确'; }
+  } catch (e) { msg.textContent = '导出失败：' + e.message; }
 });
 
 $('#import-file').addEventListener('change', async (e) => {
@@ -380,7 +360,9 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!confirm('导入将整体替换当前账号与日记，确定继续？')) return;
   try {
     const envelope = JSON.parse(await file.text());
-    const imported = await ExtVault.decryptEnvelope(envelope, $('#import-password').value);
+    let imported;
+    try { imported = await ExtVault.decryptEnvelope(envelope, $('#import-password').value || ExtVault.LOCAL_KEY_MATERIAL); }
+    catch (e) { imported = await ExtVault.decryptEnvelope(envelope, ExtVault.LOCAL_KEY_MATERIAL); }
     if (!imported || !Array.isArray(imported.accounts) || !Array.isArray(imported.diary)) {
       throw new Error('备份内容结构不正确');
     }
@@ -391,8 +373,7 @@ $('#import-file').addEventListener('change', async (e) => {
     };
     await persist();
     $('#import-password').value = '';
-    $('#autolock-select').value = String(state.data.settings.autoLockMinutes ?? 5);
-    resetAccountForm();
+      resetAccountForm();
     resetDiaryForm();
     renderAccounts();
     renderDiary();
@@ -401,47 +382,24 @@ $('#import-file').addEventListener('change', async (e) => {
   } catch (err) { msg.textContent = '导入失败：密码不正确或文件损坏'; }
 });
 
-/* ---------- 设置 ---------- */
-
-$('#btn-change-pw').addEventListener('click', async () => {
-  const msg = $('#settings-msg');
-  msg.textContent = ''; msg.classList.remove('ok');
-  const oldPw = $('#pw-old').value, newPw = $('#pw-new').value, newPw2 = $('#pw-new2').value;
-  if (oldPw !== state.password) { msg.textContent = '当前密码不正确'; return; }
-  if (newPw.length < 4) { msg.textContent = '新密码至少 4 位'; return; }
-  if (newPw !== newPw2) { msg.textContent = '两次输入的新密码不一致'; return; }
-  state.password = newPw;
-  await persist();
-  $('#pw-old').value = $('#pw-new').value = $('#pw-new2').value = '';
-  msg.classList.add('ok');
-  msg.textContent = '主密码已修改';
-});
-
-$('#btn-autolock-save').addEventListener('click', async () => {
-  state.data.settings.autoLockMinutes = parseInt($('#autolock-select').value, 10);
-  await persist();
-  toast('自动锁定设置已保存');
-});
-
 /* ---------- 启动 ---------- */
 
 (async function boot() {
   const envelope = await ExtVault.loadStoredEnvelope();
-  if (!envelope) { showLock('setup'); return; }
+  if (!envelope) { state.data = DEFAULT_DATA(); await persist(); showMain(); return; }
+  try {
+    state.data = await ExtVault.decryptEnvelope(envelope, ExtVault.LOCAL_KEY_MATERIAL);
+    showMain(); return;
+  } catch (e) { /* 旧主密码库，走下面迁移 */ }
   const session = await ExtVault.loadSession();
-  if (session && session.password && session.data) {
-    const mins = Number(session.data.settings && session.data.settings.autoLockMinutes);
-    const expired = mins > 0 && Date.now() - (session.unlockedAt || 0) > mins * 60 * 1000;
-    if (!expired) {
-      state.password = session.password;
-      state.data = session.data;
-      showMain();
-      return;
-    }
-    await ExtVault.clearSession();
+  if (session && session.password && session.password !== ExtVault.LOCAL_KEY_MATERIAL) {
+    try {
+      state.data = await ExtVault.decryptEnvelope(envelope, session.password);
+      await persist(); showMain(); return;
+    } catch (e) { /* 会话密码失效 */ }
   }
-  showLock('unlock');
+  showLock('legacy');
 })().catch((e) => {
   $('#lock-error').textContent = e.message;
-  showLock('unlock');
+  showLock('legacy');
 });

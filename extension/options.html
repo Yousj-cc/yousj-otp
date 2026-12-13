@@ -8,16 +8,16 @@
 </head>
 <body>
 
-<!-- 锁定 / 首次设置 -->
+<!-- 旧版数据迁移（仅旧主密码库出现一次） -->
 <div id="view-lock" class="lock-wrap hidden">
   <div class="card lock-card">
     <h2><span class="brand-accent">Yousj</span> OTP</h2>
-    <p class="lock-sub" id="lock-sub">输入主密码解锁</p>
+    <p class="lock-sub" id="lock-sub">旧版数据迁移</p>
     <form id="lock-form">
-      <input type="password" id="lock-password" placeholder="主密码" autocomplete="current-password">
+      <input type="password" id="lock-password" placeholder="旧主密码（只输这一次）" autocomplete="current-password">
       <input type="password" id="lock-password2" placeholder="再输一次主密码" autocomplete="new-password" class="hidden">
       <p class="form-error" id="lock-error"></p>
-      <button type="submit" class="btn btn-primary btn-block" id="lock-submit">解锁</button>
+      <button type="submit" class="btn btn-primary btn-block" id="lock-submit">迁移并进入</button>
     </form>
   </div>
 </div>
@@ -26,7 +26,6 @@
 <div id="view-main" class="hidden">
   <header class="opt-head">
     <h1><span class="brand-accent">Yousj</span> OTP · 管理</h1>
-    <button class="btn" id="btn-lock">锁定</button>
   </header>
 
   <section class="card">
@@ -36,15 +35,15 @@
     <h4 id="account-form-title">添加账号</h4>
     <div class="qr-actions">
       <button type="button" class="btn" id="btn-qr-file">导入二维码图片</button>
-      <span class="qr-hint">也可以把二维码图片直接粘贴到本页，识别后自动填表</span>
+      <span class="qr-hint">也可以把二维码图片直接粘贴到本页，识别后只填密钥和算法，名称自己填</span>
       <input type="file" id="qr-file-input" accept="image/*" class="hidden">
     </div>
-    <label class="field">粘贴 otpauth:// 链接（自动解析填表）
+    <label class="field">粘贴 otpauth:// 链接（只解析密钥和算法，名称自己填）
       <input type="text" id="f-otpauth" placeholder="otpauth://totp/…">
     </label>
     <div class="form-grid">
-      <label class="field">名称（账号）<input type="text" id="f-name" placeholder="alice@example.com"></label>
-      <label class="field">发行方<input type="text" id="f-issuer" placeholder="GitHub"></label>
+      <label class="field">名称（账号）<input type="text" id="f-name" placeholder="自己起个名字"></label>
+      <label class="field">发行方<input type="text" id="f-issuer" placeholder="可空，自己填"></label>
       <label class="field span2">密钥（Base32）<input type="text" id="f-secret" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off"></label>
       <label class="field">类型
         <select id="f-type"><option value="totp">TOTP（时间）</option><option value="hotp">HOTP（计数器）</option></select>
@@ -101,8 +100,8 @@
     <h3>备份</h3>
     <p class="card-desc">与桌面版共用同一种加密备份文件，可互导。导入会<strong>整体替换</strong>当前账号与日记。</p>
     <div class="form-grid">
-      <label class="field">导出：输入主密码确认<input type="password" id="export-password"></label>
-      <label class="field">导入：备份文件的密码<input type="password" id="import-password"></label>
+      <label class="field">导出：给备份设密码（可空）<input type="password" id="export-password" placeholder="可空，导入时也不用填"></label>
+      <label class="field">导入：备份文件的密码（没设可空）<input type="password" id="import-password"></label>
     </div>
     <div class="row-end">
       <label class="btn" for="import-file">选择备份文件并导入</label>
@@ -112,27 +111,8 @@
     <p class="form-error" id="backup-msg"></p>
   </section>
 
-  <section class="card">
-    <h3>设置</h3>
-    <div class="form-grid">
-      <label class="field">当前密码<input type="password" id="pw-old"></label>
-      <label class="field">自动锁定
-        <select id="autolock-select">
-          <option value="1">1 分钟</option><option value="5">5 分钟</option>
-          <option value="15">15 分钟</option><option value="30">30 分钟</option><option value="0">从不</option>
-        </select>
-      </label>
-      <label class="field">新密码<input type="password" id="pw-new"></label>
-      <label class="field">确认新密码<input type="password" id="pw-new2"></label>
-    </div>
-    <p class="form-error" id="settings-msg"></p>
-    <div class="row-end">
-      <button class="btn" id="btn-autolock-save">保存自动锁定</button>
-      <button class="btn btn-primary" id="btn-change-pw">修改主密码</button>
-    </div>
-  </section>
 
-  <p class="foot">Yousj OTP v2.1.0 · 数据只存浏览器本地（chrome.storage.local），全程 AES-256-GCM 加密，密钥由主密码经 PBKDF2（210000 次）派生。</p>
+  <p class="foot">Yousj OTP v2.2.1 · 无主密码，打开直接用。数据只存浏览器本地（chrome.storage.local），不联网。</p>
 </div>
 
 <div id="toast" class="toast hidden"></div>

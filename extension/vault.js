@@ -97,8 +97,13 @@
     await storageRemove('session', SESSION_KEY);
   }
 
+  // v2.2.1 起无主密码：本地库用内部固定材料加密，用户无感知、不弹密码框。
+  // 仅防明文落盘，不是安全边界；旧主密码库首次打开时迁移到此材料。
+  var LOCAL_KEY_MATERIAL = 'yousj-otp-local-store-v2.2.1';
+
   var api = {
     PARAMS: PARAMS,
+    LOCAL_KEY_MATERIAL: LOCAL_KEY_MATERIAL,
     encryptEnvelope: encryptEnvelope,
     decryptEnvelope: decryptEnvelope,
     loadStoredEnvelope: loadStoredEnvelope,

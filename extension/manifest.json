@@ -1,1 +1,36 @@
-{"action":{"default_icon":"icon128.png","default_popup":"popup.html","default_title":"Yousj OTP"},"content_scripts":[{"js":["content.js"],"matches":["http://*/*","https://*/*"],"run_at":"document_idle"}],"description":"本地加密的验证码 + 日记：扫码添加、点一下复制并自动填入网页验证码框，可出示账号二维码","host_permissions":["http://*/*","https://*/*"],"icons":{"128":"icon128.png"},"manifest_version":3,"name":"Yousj OTP","options_page":"options.html","permissions":["storage","activeTab","clipboardWrite"],"version":"2.1.1"}
+{
+  "action": {
+    "default_icon": "icon128.png",
+    "default_popup": "popup.html",
+    "default_title": "Yousj OTP"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "本地验证码 + 日记，无主密码打开直接用：扫码添加、点一下复制并自动填入网页验证码框，可出示账号二维码",
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "icons": {
+    "128": "icon128.png"
+  },
+  "manifest_version": 3,
+  "name": "Yousj OTP",
+  "options_page": "options.html",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "clipboardWrite"
+  ],
+  "version": "2.3.0"
+}

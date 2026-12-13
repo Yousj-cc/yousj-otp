@@ -5,7 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 const state = {
-  password: null,
+  password: ExtVault.LOCAL_KEY_MATERIAL,
   data: null,
   ticker: null
 };
@@ -54,15 +54,10 @@ function showLock(mode) {
   stopTicker();
   $('#view-main').classList.add('hidden');
   $('#view-lock').classList.remove('hidden');
-  if (mode === 'setup') {
-    $('#lock-sub').textContent = '首次使用，先设置一个主密码（务必记住，无法找回）';
-    $('#lock-password2').classList.remove('hidden');
-    $('#lock-submit').textContent = '设置主密码并进入';
-  } else {
-    $('#lock-sub').textContent = '输入主密码解锁';
-    $('#lock-password2').classList.add('hidden');
-    $('#lock-submit').textContent = '解锁';
-  }
+  // 仅旧版主密码库迁移时出现一次，迁移后永不再弹
+  $('#lock-sub').textContent = '旧版数据迁移：输一次旧主密码，之后打开直接用，不用再输';
+  $('#lock-password2').classList.add('hidden');
+  $('#lock-submit').textContent = '迁移并进入';
   $('#lock-password').focus();
 }
 
@@ -80,33 +75,19 @@ $('#lock-form').addEventListener('submit', async (e) => {
   const errEl = $('#lock-error');
   errEl.textContent = '';
   try {
-    if (lockMode === 'setup') {
-      if (pw.length < 4) throw new Error('主密码至少 4 位');
-      if (pw !== $('#lock-password2').value) throw new Error('两次输入的密码不一致');
-      state.password = pw;
-      state.data = DEFAULT_DATA();
-      await persist();
-    } else {
-      const envelope = await ExtVault.loadStoredEnvelope();
-      if (!envelope) { showLock('setup'); return; }
-      state.data = await ExtVault.decryptEnvelope(envelope, pw); // 错密码抛错
-      state.password = pw;
-      await ExtVault.saveSession(pw, state.data);
-    }
+    const envelope = await ExtVault.loadStoredEnvelope();
+    if (!envelope) { state.data = DEFAULT_DATA(); await persist(); showMain(); return; }
+    state.data = await ExtVault.decryptEnvelope(envelope, pw);
+    state.password = ExtVault.LOCAL_KEY_MATERIAL;
+    await persist(); // 迁移：改用内部材料加密，之后无密码
     $('#lock-password').value = '';
     $('#lock-password2').value = '';
     showMain();
   } catch (err) {
-    errEl.textContent = lockMode === 'unlock' ? '密码不正确' : err.message;
+    errEl.textContent = '旧主密码不正确';
   }
 });
 
-$('#btn-lock').addEventListener('click', async () => {
-  await ExtVault.clearSession();
-  state.password = null;
-  state.data = null;
-  showLock('unlock');
-});
 
 $('#btn-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('#addBtn').addEventListener('click', () => chrome.runtime.openOptionsPage());
@@ -118,30 +99,38 @@ function newId() {
     : 'id' + Date.now() + Math.floor(Math.random() * 1e9);
 }
 
-async function addAccountFromQrText(text) {
+let pendingQr = null;
+function addAccountFromQrText(text) {
   const parsed = OtpCore.parseOtpauth(String(text || '').trim());
   if (!parsed) { toast('二维码不是有效的 OTP 账号'); return; }
-  state.data.accounts.push({
-    id: newId(),
-    name: parsed.account || parsed.name || '',
-    issuer: parsed.issuer || '',
-    secret: parsed.secret,
-    type: parsed.type || 'totp',
-    algorithm: parsed.algorithm || 'SHA1',
-    digits: parsed.digits || 6,
-    period: parsed.period || 30,
-    counter: parsed.counter || 0
-  });
+  // 只取 secret/类型/算法/位数/周期/计数器，不用二维码里的 issuer/account 命名
+  pendingQr = { secret: parsed.secret, type: parsed.type || 'totp',
+    algorithm: parsed.algorithm || 'SHA1', digits: parsed.digits || 6,
+    period: parsed.period || 30, counter: parsed.counter || 0 };
+  $('#qr-name-input').value = '';
+  $('#qr-name-error').textContent = '';
+  $('#qr-name-modal').classList.remove('hidden');
+  $('#qr-name-input').focus();
+}
+function closeQrNameModal() { pendingQr = null; $('#qr-name-modal').classList.add('hidden'); }
+$('#qr-name-cancel').addEventListener('click', closeQrNameModal);
+$('#qr-name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#qr-name-save').click(); });
+$('#qr-name-save').addEventListener('click', async () => {
+  const name = $('#qr-name-input').value.trim();
+  if (!name) { $('#qr-name-error').textContent = '先填个名称'; $('#qr-name-input').focus(); return; }
+  if (!pendingQr) { closeQrNameModal(); return; }
+  state.data.accounts.push({ id: newId(), name, issuer: '', ...pendingQr });
+  closeQrNameModal();
   await persist();
   renderCodes();
-  toast('已添加 ' + (parsed.issuer ? parsed.issuer + ' ' : '') + (parsed.account || ''));
-}
+  toast('已添加 ' + name);
+});
 
 async function scanImageFile(file) {
   if (!file) return;
   const text = await QrTools.decodeFile(file);
   if (!text) { toast('没识别出二维码'); return; }
-  await addAccountFromQrText(text);
+  addAccountFromQrText(text);
 }
 
 $('#btn-qr-scan').addEventListener('click', () => $('#qr-file-input').click());
@@ -321,21 +310,20 @@ $('#qd-save').addEventListener('click', async () => {
 
 (async function boot() {
   const envelope = await ExtVault.loadStoredEnvelope();
-  if (!envelope) { showLock('setup'); return; }
+  if (!envelope) { state.data = DEFAULT_DATA(); await persist(); showMain(); return; }
+  try {
+    state.data = await ExtVault.decryptEnvelope(envelope, ExtVault.LOCAL_KEY_MATERIAL);
+    showMain(); return;
+  } catch (e) { /* 旧主密码库，走下面迁移 */ }
   const session = await ExtVault.loadSession();
-  if (session && session.password && session.data) {
-    const mins = Number(session.data.settings && session.data.settings.autoLockMinutes);
-    const expired = mins > 0 && Date.now() - (session.unlockedAt || 0) > mins * 60 * 1000;
-    if (!expired) {
-      state.password = session.password;
-      state.data = session.data;
-      showMain();
-      return;
-    }
-    await ExtVault.clearSession();
+  if (session && session.password && session.password !== ExtVault.LOCAL_KEY_MATERIAL) {
+    try {
+      state.data = await ExtVault.decryptEnvelope(envelope, session.password);
+      await persist(); showMain(); return;
+    } catch (e) { /* 会话密码失效 */ }
   }
-  showLock('unlock');
+  showLock('legacy');
 })().catch((e) => {
   $('#lock-error').textContent = e.message;
-  showLock('unlock');
+  showLock('legacy');
 });

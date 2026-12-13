@@ -8,17 +8,17 @@
 </head>
 <body>
 
-<!-- 锁定 / 首次设置 -->
+<!-- 旧版数据迁移（仅旧主密码库出现一次） -->
 <div id="view-lock">
   <div class="pop-brand"><span class="brand-accent">Yousj</span> OTP</div>
-  <p class="lock-sub" id="lock-sub">输入主密码解锁</p>
+  <p class="lock-sub" id="lock-sub">旧版数据迁移</p>
   <form id="lock-form">
-    <input type="password" id="lock-password" placeholder="主密码" autocomplete="current-password">
+    <input type="password" id="lock-password" placeholder="旧主密码（只输这一次）" autocomplete="current-password">
     <input type="password" id="lock-password2" placeholder="再输一次主密码" autocomplete="new-password" class="hidden">
     <p class="form-error" id="lock-error"></p>
-    <button type="submit" class="btn btn-primary btn-block" id="lock-submit">解锁</button>
+    <button type="submit" class="btn btn-primary btn-block" id="lock-submit">迁移并进入</button>
   </form>
-  <p class="lock-note">数据只存浏览器本地，全程加密，不联网。</p>
+  <p class="lock-note">数据只存浏览器本地，不联网。迁移后打开直接用。</p>
 </div>
 
 <!-- 主视图 -->
@@ -27,7 +27,6 @@
     <div class="pop-brand small"><span class="brand-accent">Yousj</span> OTP</div>
     <div class="pop-head-actions">
       <button class="head-link" id="btn-options" title="管理（账号 / 备份 / 设置）">管理</button>
-      <button class="head-link" id="btn-lock" title="锁定">锁定</button>
       <button id="addBtn" title="添加账号（打开管理页）">+</button>
     </div>
   </header>
@@ -52,7 +51,7 @@
       </div>
       <div id="codes-list"></div>
       <div id="codes-empty" class="empty hidden">
-        还没有账号<br>点右上角 + 添加<br>支持上传二维码图片自动解析
+        还没有账号<br>点右上角 + 添加<br>支持上传二维码图片，名称自己填
       </div>
       <p class="hint">点验证码：复制并尝试自动填入当前网页</p>
     </div>
@@ -75,6 +74,19 @@
         <button class="btn btn-primary btn-block" id="qd-save">保存日记</button>
       </div>
       <div id="diary-recent"></div>
+    </div>
+  </div>
+</div>
+
+<div id="qr-name-modal" class="modal-mask hidden">
+  <div class="modal-card">
+    <h3>给这个账号起个名字</h3>
+    <p class="modal-desc">扫码只读取密钥和算法，名称由你自己填。</p>
+    <input type="text" id="qr-name-input" placeholder="例如：我的 GitHub" maxlength="60">
+    <p class="form-error" id="qr-name-error"></p>
+    <div class="modal-actions">
+      <button class="btn" id="qr-name-cancel">取消</button>
+      <button class="btn btn-primary" id="qr-name-save">保存</button>
     </div>
   </div>
 </div>
