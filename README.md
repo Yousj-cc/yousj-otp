@@ -81,3 +81,7 @@ cd desktop && npm install && npm start   # 本地运行桌面版
 ## 许可证
 
 MIT
+
+## License
+
+MIT + NO CLAUDE License (MITNC-1.0) — see [LICENSE](LICENSE). No Claude / Anthropic use permitted.
